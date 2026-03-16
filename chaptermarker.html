@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter Marker</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      background: #f8efe0;
+      color: #1a1a2e;
+    }
+    button {
+      padding: 3rem 6rem;
+      font-size: 3rem;
+      background: #836bff;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    button:disabled {
+      background: #555;
+      cursor: not-allowed;
+    }
+    textarea {
+      width: 100%;
+      max-width: 800px;
+      padding: 1.5rem;
+      font-size: 2rem;
+      background: #eddfc8;
+      color: #000;
+      border: 1px solid #c9b99a;
+      border-radius: 8px;
+      resize: vertical;
+      margin-bottom: 1rem;
+      box-sizing: border-box;
+    }
+    textarea:focus {
+      outline: none;
+      border-color: #e94560;
+    }
+    #logo {
+      width: 640px;
+      position: fixed;
+      top: 1.5rem;
+      left: 1.5rem;
+    }
+    #status {
+      position: fixed;
+      bottom: 1.5rem;
+      right: 1.5rem;
+      font-size: 1rem;
+      opacity: 0.8;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <img id="logo" src="adelaide-uni-logo.svg" alt="Adelaide University">
+  <textarea id="annotation" placeholder="Thought report text (optional)" rows="3"></textarea>
+  <button id="btn" onclick="addChapter()" disabled>Add Thought Report</button>
+  <p id="status">Connecting to OBS...</p>
+
+  <script>
+    const btn = document.getElementById('btn');
+    const status = document.getElementById('status');
+    const annotation = document.getElementById('annotation');
+    let chapterCount = 0;
+    let ws;
+
+    function connectToServer() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${proto}//${location.host}/ws`);
+
+      ws.onopen = () => {
+        status.textContent = 'Connected to server';
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === 'status') {
+          if (msg.connected) {
+            status.textContent = 'Connected to OBS';
+            btn.disabled = false;
+          } else {
+            status.textContent = 'Server connected, waiting for OBS...';
+            btn.disabled = true;
+          }
+        } else if (msg.type === 'success') {
+          annotation.value = '';
+          status.textContent = 'Ready';
+          btn.disabled = false;
+        } else if (msg.type === 'error') {
+          chapterCount--;
+          status.textContent = `Error: ${msg.message}`;
+          btn.disabled = false;
+        }
+      };
+
+      ws.onclose = () => {
+        status.textContent = 'Disconnected. Reconnecting...';
+        btn.disabled = true;
+        setTimeout(connectToServer, 3000);
+      };
+    }
+
+    connectToServer();
+
+    function addChapter() {
+      btn.disabled = true;
+      chapterCount++;
+      const name = `Thought Report #${chapterCount} ` + new Date().toLocaleTimeString('en-AU', { hour12: false });
+      const annotationText = annotation.value.trim();
+      ws.send(JSON.stringify({
+        type: 'addChapter',
+        chapterName: name,
+        annotationText: annotationText || null
+      }));
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "obs-thought-report-web",
+  "version": "1.0.0",
+  "description": "Web-based chapter marker for OBS via a proxy server",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "obs-websocket-js": "^5.0.6",
+    "ws": "^8.18.0"
+  }
+}

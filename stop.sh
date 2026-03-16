@@ -4,9 +4,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PIDFILE="$SCRIPT_DIR/server.pid"
 
-# 1. Turn off serve
-echo "Stopping Tailscale serve..."
-sudo tailscale serve reset 2>/dev/null || true
+# 1. Turn off funnel
+echo "Stopping Tailscale funnel..."
+tailscale funnel reset 2>/dev/null || true
 
 # 2. Stop the Node server
 if [ -f "$PIDFILE" ]; then
@@ -35,6 +35,6 @@ fi
 
 # 3. Bring down tailscale
 echo "Bringing down Tailscale..."
-sudo tailscale down
+tailscale down
 
 echo "All stopped."

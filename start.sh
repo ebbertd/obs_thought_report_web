@@ -7,7 +7,7 @@ PIDFILE="$SCRIPT_DIR/server.pid"
 
 # 1. Bring up tailscale
 echo "Bringing up Tailscale..."
-sudo tailscale up
+tailscale up
 
 # 2. Start the Node server in the background
 if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
@@ -23,9 +23,9 @@ fi
 # Wait briefly for the server to be ready
 sleep 2
 
-# 3. Set up tailscale serve (tailnet-only HTTPS -> local HTTP)
-echo "Configuring Tailscale serve (port $PORT)..."
-sudo tailscale serve --bg "$PORT"
+# 3. Set up tailscale funnel (public HTTPS -> local HTTP)
+echo "Configuring Tailscale funnel (port $PORT)..."
+tailscale funnel --bg "$PORT"
 
 # Show status
 HOSTNAME=$(tailscale status --json | python3 -c "import sys,json; print(json.load(sys.stdin)['Self']['DNSName'].rstrip('.'))")

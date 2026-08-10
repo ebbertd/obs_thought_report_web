@@ -62,3 +62,7 @@ G5,bob,fe3476a2-...,2026-08-10T02:51:49.737Z,00:01:01,and again
 | `timestamp_user` | User wall-clock time at the moment of the report (UTC ISO 8601) |
 | `timestamp` | Video-relative time `HH:MM:SS` from OBS (`GetRecordStatus`/`GetStreamStatus`). `NA` when neither recording nor streaming. |
 | `text` | Annotation text (empty string if none) |
+
+## Note
+
+A former version of this project (branch `remote_tailscale`) exposed the same thought-report page over the internet via Tailscale Funnel, allowing OBS to run on one machine and reports to be submitted from a separate device.

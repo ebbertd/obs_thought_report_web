@@ -13,20 +13,20 @@
       justify-content: center;
       min-height: 100vh;
       margin: 0;
-      background: #f8efe0;
-      color: #1a1a2e;
+      background: #fff;
+      color: #000;
     }
     button {
       padding: 3rem 6rem;
       font-size: 3rem;
-      background: #836bff;
-      color: white;
+      background: #000;
+      color: #fff;
       border: none;
       border-radius: 8px;
       cursor: pointer;
     }
     button:disabled {
-      background: #555;
+      background: #ccc;
       cursor: not-allowed;
     }
     textarea {
@@ -34,9 +34,9 @@
       max-width: 800px;
       padding: 1.5rem;
       font-size: 2rem;
-      background: #eddfc8;
+      background: #fff;
       color: #000;
-      border: 1px solid #c9b99a;
+      border: 1px solid #ccc;
       border-radius: 8px;
       resize: vertical;
       margin-bottom: 1rem;
@@ -44,13 +44,7 @@
     }
     textarea:focus {
       outline: none;
-      border-color: #e94560;
-    }
-    #logo {
-      width: 640px;
-      position: fixed;
-      top: 1.5rem;
-      left: 1.5rem;
+      border-color: #000;
     }
     #status {
       position: fixed;
@@ -60,20 +54,148 @@
       opacity: 0.8;
       margin: 0;
     }
+    #onboarding {
+      position: fixed;
+      inset: 0;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1.5rem;
+      z-index: 10;
+    }
+    #onboarding h1 {
+      font-size: 2.5rem;
+      margin: 0 0 1rem 0;
+    }
+    #onboarding label {
+      font-size: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      width: 100%;
+      max-width: 500px;
+    }
+    #onboarding input {
+      padding: 1rem;
+      font-size: 1.5rem;
+      background: #fff;
+      color: #000;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      box-sizing: border-box;
+    }
+    #onboarding input:focus {
+      outline: none;
+      border-color: #000;
+    }
+    #onboarding button {
+      padding: 1rem 3rem;
+      font-size: 1.5rem;
+      margin-top: 1rem;
+    }
+    #onboarding button:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+    #main {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+    }
   </style>
 </head>
 <body>
-  <img id="logo" src="adelaide-uni-logo.svg" alt="Adelaide University">
-  <textarea id="annotation" placeholder="Thought report text (optional)" rows="3"></textarea>
-  <button id="btn" onclick="addChapter()" disabled>Add Thought Report</button>
+  <div id="onboarding">
+    <h1>Welcome</h1>
+    <label>
+      Group
+      <input id="groupInput" type="text" placeholder="Enter your group" autocomplete="off">
+    </label>
+    <label>
+      Pseudonym
+      <input id="speakerInput" type="text" placeholder="Choose a pseudonym" autocomplete="off">
+    </label>
+    <button id="onboardBtn" disabled>Continue</button>
+  </div>
+
+  <div id="main">
+    <textarea id="annotation" placeholder="Thought report text (optional)" rows="3"></textarea>
+    <button id="btn" onclick="addChapter()" disabled>Add Thought Report</button>
+  </div>
+
   <p id="status">Connecting to OBS...</p>
 
   <script>
     const btn = document.getElementById('btn');
     const status = document.getElementById('status');
     const annotation = document.getElementById('annotation');
+    const onboarding = document.getElementById('onboarding');
+    const main = document.getElementById('main');
+    const groupInput = document.getElementById('groupInput');
+    const speakerInput = document.getElementById('speakerInput');
+    const onboardBtn = document.getElementById('onboardBtn');
     let chapterCount = 0;
     let ws;
+    let obsReady = false;
+
+    const groupKey = 'thoughtReportGroupId';
+    const speakerKey = 'thoughtReportSpeaker';
+    const uuidKey = 'thoughtReportUuid';
+
+    let groupId = localStorage.getItem(groupKey) || '';
+    let speaker = localStorage.getItem(speakerKey) || '';
+    let uuid = localStorage.getItem(uuidKey);
+    if (!uuid) {
+      uuid = crypto.randomUUID();
+      localStorage.setItem(uuidKey, uuid);
+    }
+
+    function checkOnboard() {
+      if (groupId && speaker) {
+        onboarding.style.display = 'none';
+        main.style.display = 'flex';
+        updateButton();
+      } else {
+        onboarding.style.display = 'flex';
+        main.style.display = 'none';
+      }
+    }
+
+    function updateButton() {
+      btn.disabled = !(obsReady && groupId && speaker);
+    }
+
+    groupInput.addEventListener('input', () => {
+      onboardBtn.disabled = !(groupInput.value.trim() && speakerInput.value.trim());
+    });
+    speakerInput.addEventListener('input', () => {
+      onboardBtn.disabled = !(groupInput.value.trim() && speakerInput.value.trim());
+    });
+
+    onboardBtn.addEventListener('click', submitOnboarding);
+    groupInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitOnboarding(); });
+    speakerInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitOnboarding(); });
+
+    function submitOnboarding() {
+      groupId = groupInput.value.trim();
+      speaker = speakerInput.value.trim();
+      if (!groupId || !speaker) return;
+      localStorage.setItem(groupKey, groupId);
+      localStorage.setItem(speakerKey, speaker);
+      checkOnboard();
+    }
+
+    checkOnboard();
+
+    annotation.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        if (!btn.disabled) addChapter();
+      }
+    });
 
     function connectToServer() {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -88,25 +210,27 @@
         if (msg.type === 'status') {
           if (msg.connected) {
             status.textContent = 'Connected to OBS';
-            btn.disabled = false;
+            obsReady = true;
           } else {
             status.textContent = 'Server connected, waiting for OBS...';
-            btn.disabled = true;
+            obsReady = false;
           }
+          updateButton();
         } else if (msg.type === 'success') {
           annotation.value = '';
           status.textContent = 'Ready';
-          btn.disabled = false;
+          updateButton();
         } else if (msg.type === 'error') {
           chapterCount--;
           status.textContent = `Error: ${msg.message}`;
-          btn.disabled = false;
+          updateButton();
         }
       };
 
       ws.onclose = () => {
         status.textContent = 'Disconnected. Reconnecting...';
-        btn.disabled = true;
+        obsReady = false;
+        updateButton();
         setTimeout(connectToServer, 3000);
       };
     }
@@ -121,7 +245,11 @@
       ws.send(JSON.stringify({
         type: 'addChapter',
         chapterName: name,
-        annotationText: annotationText || null
+        annotationText: annotationText || null,
+        groupId: groupId,
+        speaker: speaker,
+        uuid: uuid,
+        userTime: new Date().toISOString()
       }));
     }
   </script>

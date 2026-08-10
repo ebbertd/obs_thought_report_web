@@ -4,29 +4,68 @@ const { WebSocketServer } = require('ws');
 const http = require('http');
 const OBSWebSocket = require('obs-websocket-js').default;
 const path = require('path');
-const { execSync } = require('child_process');
+const fs = require('fs');
 
 const PORT = process.env.PORT || 3000;
 const OBS_WS_PASSWORD = process.env.OBS_WS_PASSWORD || '';
 
-// Resolve the Windows host IP from WSL
+// Detect Windows host IP when running inside WSL; fall back to localhost on native OS
 function getWindowsHostIP() {
   try {
-    return execSync("ip route show default | awk '{print $3}'", { encoding: 'utf-8' }).trim();
+    const { execSync } = require('child_process');
+    return execSync("ip route show default | awk '{print $3}'", { encoding: 'utf8' }).trim();
   } catch {
     return 'localhost';
   }
 }
 
 const OBS_WS_URL = process.env.OBS_WS_URL || `ws://${getWindowsHostIP()}:4455`;
+const DATA_DIR = path.join(__dirname, 'data');
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+function msToHMS(ms) {
+  const s = Math.floor(Number(ms) / 1000);
+  const h = String(Math.floor(s / 3600)).padStart(2, '0');
+  const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+  const sec = String(s % 60).padStart(2, '0');
+  return `${h}:${m}:${sec}`;
+}
+
+function csvEscape(value) {
+  const str = String(value ?? '');
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+async function getObsTimestamp(obs) {
+  try {
+    const rec = await obs.call('GetRecordStatus');
+    if (rec.outputActive) return msToHMS(rec.outputDuration);
+    const str = await obs.call('GetStreamStatus');
+    if (str.outputActive) return msToHMS(str.outputDuration);
+  } catch {
+    // ignore - leave NA
+  }
+  return 'NA';
+}
+
+function appendCsvRow(groupId, speaker, uuid, userTime, timestamp, text) {
+  const file = path.join(DATA_DIR, `${uuid}.csv`);
+  if (!fs.existsSync(file)) {
+    fs.writeFileSync(file, 'group_id,speaker,uuid,timestamp_user,timestamp,text\n');
+  }
+  const row = [groupId, speaker, uuid, userTime, timestamp, text].map(csvEscape).join(',') + '\n';
+  fs.appendFileSync(file, row);
+}
 
 const app = express();
 const server = http.createServer(app);
 
-// Serve static files (HTML, SVG, etc.)
 app.use(express.static(path.join(__dirname)));
 
-// OBS connection state
 const obs = new OBSWebSocket();
 let obsConnected = false;
 
@@ -39,7 +78,6 @@ async function connectToOBS() {
   } catch (err) {
     obsConnected = false;
     console.error(`Failed to connect to OBS: ${err.message}`);
-    // Retry in 5 seconds
     setTimeout(connectToOBS, 5000);
   }
 }
@@ -51,13 +89,12 @@ obs.on('ConnectionClosed', () => {
   setTimeout(connectToOBS, 5000);
 });
 
-// WebSocket server for clients (browser pages)
 const wss = new WebSocketServer({ server, path: '/ws' });
 
 function broadcastStatus() {
   const msg = JSON.stringify({ type: 'status', connected: obsConnected });
   for (const client of wss.clients) {
-    if (client.readyState === 1) { // WebSocket.OPEN
+    if (client.readyState === 1) {
       client.send(msg);
     }
   }
@@ -65,8 +102,6 @@ function broadcastStatus() {
 
 wss.on('connection', (ws) => {
   console.log('Client connected');
-
-  // Send current OBS status immediately
   ws.send(JSON.stringify({ type: 'status', connected: obsConnected }));
 
   ws.on('message', async (data) => {
@@ -85,6 +120,8 @@ wss.on('connection', (ws) => {
       }
 
       try {
+        const obsTime = await getObsTimestamp(obs);
+
         await obs.call('CallVendorRequest', {
           vendorName: 'streamup-chapter-manager',
           requestType: 'setChapterMarker',
@@ -105,6 +142,7 @@ wss.on('connection', (ws) => {
           });
         }
 
+        appendCsvRow(msg.groupId, msg.speaker, msg.uuid, msg.userTime, obsTime, msg.annotationText || '');
         ws.send(JSON.stringify({ type: 'success' }));
       } catch (err) {
         ws.send(JSON.stringify({ type: 'error', message: err.message }));
@@ -117,7 +155,6 @@ wss.on('connection', (ws) => {
   });
 });
 
-// Start
 server.listen(PORT, () => {
   console.log(`Server listening on http://localhost:${PORT}`);
   console.log(`OBS WebSocket target: ${OBS_WS_URL}`);
